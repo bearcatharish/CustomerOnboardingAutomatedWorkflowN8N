@@ -1,0 +1,20 @@
+{
+  "type": "CARD_CLICKED",
+  "user": {
+    "displayName": "Demo Approver",
+    "email": "approver@example.com"
+  },
+  "common": {
+    "invokedFunction": "approveOnboarding",
+    "parameters": [
+      {
+        "key": "requestId",
+        "value": "ONB-DEMO0001"
+      },
+      {
+        "key": "decision",
+        "value": "APPROVED"
+      }
+    ]
+  }
+}

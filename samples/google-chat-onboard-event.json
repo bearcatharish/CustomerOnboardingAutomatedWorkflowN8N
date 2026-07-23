@@ -1,0 +1,28 @@
+{
+  "type": "MESSAGE",
+  "eventTime": "2026-07-23T12:00:00Z",
+  "space": {
+    "name": "spaces/EXAMPLE",
+    "type": "SPACE"
+  },
+  "user": {
+    "name": "users/EXAMPLE",
+    "displayName": "Demo Operator",
+    "email": "operator@example.com",
+    "type": "HUMAN"
+  },
+  "message": {
+    "name": "spaces/EXAMPLE/messages/EXAMPLE",
+    "sender": {
+      "name": "users/EXAMPLE",
+      "displayName": "Demo Operator",
+      "email": "operator@example.com"
+    },
+    "createTime": "2026-07-23T12:00:00Z",
+    "text": "/onboard Example Organization | example-organization | sandbox | us-central | Service A,Service B | Starter Configuration | admin@example.com",
+    "argumentText": "Example Organization | example-organization | sandbox | us-central | Service A,Service B | Starter Configuration | admin@example.com",
+    "slashCommand": {
+      "commandId": 1
+    }
+  }
+}

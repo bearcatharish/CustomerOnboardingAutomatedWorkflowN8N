@@ -1,0 +1,312 @@
+{
+  "name": "OnboardFlow - Onboarding Orchestrator",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "trigger",
+      "name": "Called by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "if (!$json.requestId) {\n  throw new Error(\"requestId is required\");\n}\nif ($json.approvalStatus === \"PENDING\") {\n  throw new Error(\"Request requires approval before execution\");\n}\nreturn [{ json: { ...$json, startedAt: new Date().toISOString() } }];"
+      },
+      "id": "guard",
+      "name": "Execution Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_API_BASE_URL + '/api/requests/' + $json.requestId + '/steps' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ stepName: 'create-workspace', status: 'IN_PROGRESS' }) }}",
+        "options": {}
+      },
+      "id": "workspace-start",
+      "name": "Start Workspace Step",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_API_BASE_URL + '/api/requests/' + $json.requestId + '/workspace' }}",
+        "options": {}
+      },
+      "id": "workspace-api",
+      "name": "Create Customer Workspace",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = $(\"Execution Guard\").first().json;\nreturn (source.services ?? []).map(serviceName => ({\n  json: {\n    requestId: source.requestId,\n    serviceName,\n    administratorEmail: source.administratorEmail,\n    resources: source.resources\n  }\n}));"
+      },
+      "id": "split-services",
+      "name": "Prepare Services",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_API_BASE_URL + '/api/requests/' + $json.requestId + '/services/' + encodeURIComponent($json.serviceName) }}",
+        "options": {}
+      },
+      "id": "activate-service",
+      "name": "Activate Each Service",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = $(\"Execution Guard\").first().json;\nreturn (source.resources ?? []).map(resourceName => ({\n  json: {\n    requestId: source.requestId,\n    resourceName,\n    administratorEmail: source.administratorEmail\n  }\n}));"
+      },
+      "id": "prepare-resources",
+      "name": "Prepare Resources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        340,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_API_BASE_URL + '/api/requests/' + $json.requestId + '/resources?name=' + encodeURIComponent($json.resourceName) }}",
+        "options": {}
+      },
+      "id": "configure-resource",
+      "name": "Configure Each Resource",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = $(\"Execution Guard\").first().json;\nreturn [{ json: {\n  requestId: source.requestId,\n  administratorEmail: source.administratorEmail\n}}];"
+      },
+      "id": "prepare-user",
+      "name": "Prepare Initial User",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_API_BASE_URL + '/api/requests/' + $json.requestId + '/users?email=' + encodeURIComponent($json.administratorEmail) }}",
+        "options": {}
+      },
+      "id": "create-user",
+      "name": "Create Initial User",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_API_BASE_URL + '/api/requests/' + $json.requestId + '/steps' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ stepName: 'complete-onboarding', status: 'COMPLETED', externalReference: $json.resourceId }) }}",
+        "options": {}
+      },
+      "id": "complete",
+      "name": "Mark Completed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = $(\"Execution Guard\").first().json;\nreturn [{ json: {\n  requestId: source.requestId,\n  organizationName: source.organizationName,\n  status: \"COMPLETED\",\n  chatResponse: {\n    text: `\u2705 Onboarding completed\\n\\nOrganization: ${source.organizationName}\\nRequest ID: ${source.requestId}\\nStatus: COMPLETED`\n  }\n}}];"
+      },
+      "id": "summary",
+      "name": "Build Completion Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Called by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Execution Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execution Guard": {
+      "main": [
+        [
+          {
+            "node": "Start Workspace Step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Workspace Step": {
+      "main": [
+        [
+          {
+            "node": "Create Customer Workspace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Customer Workspace": {
+      "main": [
+        [
+          {
+            "node": "Prepare Services",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Services": {
+      "main": [
+        [
+          {
+            "node": "Activate Each Service",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Activate Each Service": {
+      "main": [
+        [
+          {
+            "node": "Prepare Resources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Resources": {
+      "main": [
+        [
+          {
+            "node": "Configure Each Resource",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configure Each Resource": {
+      "main": [
+        [
+          {
+            "node": "Prepare Initial User",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Initial User": {
+      "main": [
+        [
+          {
+            "node": "Create Initial User",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Initial User": {
+      "main": [
+        [
+          {
+            "node": "Mark Completed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Completed": {
+      "main": [
+        [
+          {
+            "node": "Build Completion Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "6c1e35a1-2566-4249-96a1-ef1719d06a04",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

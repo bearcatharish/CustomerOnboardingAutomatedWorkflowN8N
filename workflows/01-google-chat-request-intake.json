@@ -1,0 +1,440 @@
+{
+  "name": "OnboardFlow - Google Chat Request Intake",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "onboardflow/chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-chat",
+      "name": "Google Chat Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -840,
+        20
+      ],
+      "webhookId": "onboardflow-chat"
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $json.body ?? $json;\nconst message = event.message ?? {};\nconst user = event.user ?? message.sender ?? {};\nconst commandId = Number(message.slashCommand?.commandId ?? 1);\nconst text = String(message.argumentText ?? \"\").trim();\n\nif (commandId === 3) {\n  return [{ json: {\n    mode: \"help\",\n    chatResponse: {\n      text: \"Commands:\\n/onboard <organization | id | environment | region | services | resources | admin email>\\n/status <request id>\\n/help\"\n    }\n  }}];\n}\n\nif (commandId === 2) {\n  return [{ json: {\n    mode: \"status\",\n    requestId: text,\n    requestedBy: user.email ?? \"unknown@example.com\"\n  }}];\n}\n\nconst parts = text.split(\"|\").map(value => value.trim());\nconst [\n  organizationName,\n  organizationId,\n  environment,\n  region,\n  serviceText = \"\",\n  resourceText = \"\",\n  administratorEmail\n] = parts;\n\nreturn [{ json: {\n  mode: \"onboard\",\n  organizationName,\n  organizationId,\n  environment,\n  region,\n  services: serviceText ? serviceText.split(\",\").map(v => v.trim()).filter(Boolean) : [],\n  resources: resourceText ? resourceText.split(\",\").map(v => v.trim()).filter(Boolean) : [],\n  administratorEmail,\n  requestedBy: user.email ?? \"unknown@example.com\",\n  approvalRequired: environment === \"production\"\n}}];"
+      },
+      "id": "parse-event",
+      "name": "Parse Google Chat Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -620,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "is-help",
+              "leftValue": "={{ $json.mode }}",
+              "rightValue": "help",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-help",
+      "name": "Help Request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -400,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.chatResponse }}",
+        "options": {}
+      },
+      "id": "respond-help",
+      "name": "Respond with Help",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        -160,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "is-status",
+              "leftValue": "={{ $json.mode }}",
+              "rightValue": "status",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-status",
+      "name": "Status Request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -160,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.MOCK_API_BASE_URL + '/api/requests/' + $json.requestId }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "get-status",
+      "name": "Get Request Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        80,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $json;\nreturn [{ json: {\n  chatResponse: {\n    text: `Request ${data.requestId ?? \"unknown\"}\\nStatus: ${data.overallStatus ?? \"not found\"}\\nCurrent step: ${data.currentStep ?? \"n/a\"}`\n  }\n}}];"
+      },
+      "id": "format-status",
+      "name": "Format Status Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.chatResponse }}",
+        "options": {}
+      },
+      "id": "respond-status",
+      "name": "Respond with Status",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        520,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const required = [\n  \"organizationName\",\n  \"organizationId\",\n  \"environment\",\n  \"region\",\n  \"administratorEmail\",\n  \"requestedBy\"\n];\n\nconst errors = [];\nfor (const field of required) {\n  if (!$json[field]) errors.push(`${field} is required`);\n}\n\nif ($json.organizationId && !/^[a-z0-9-]{3,50}$/.test($json.organizationId)) {\n  errors.push(\"organizationId must use lowercase letters, numbers, and hyphens\");\n}\n\nif ($json.administratorEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test($json.administratorEmail)) {\n  errors.push(\"administratorEmail is invalid\");\n}\n\nreturn [{ json: { ...$json, valid: errors.length === 0, errors } }];"
+      },
+      "id": "validate-request",
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        80,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-valid",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        300,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: {\n  chatResponse: {\n    text: `The onboarding request could not be accepted:\\n- ${$json.errors.join(\"\\n- \")}`\n  }\n}}];"
+      },
+      "id": "format-validation-error",
+      "name": "Format Validation Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.chatResponse }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "respond-validation-error",
+      "name": "Respond Validation Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        740,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_API_BASE_URL + '/api/requests' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ organizationName: $json.organizationName, organizationId: $json.organizationId, environment: $json.environment, region: $json.region, services: $json.services, resources: $json.resources, administratorEmail: $json.administratorEmail, requestedBy: $json.requestedBy, approvalRequired: $json.approvalRequired }) }}",
+        "options": {}
+      },
+      "id": "create-request",
+      "name": "Create Onboarding Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const status = $json.approvalStatus === \"PENDING\"\n  ? \"Approval is required before execution.\"\n  : \"The request is ready for execution.\";\n\nreturn [{ json: {\n  chatResponse: {\n    text: `\u2705 Onboarding request accepted\\n\\nOrganization: ${$json.organizationName}\\nRequest ID: ${$json.requestId}\\nStatus: ${$json.overallStatus}\\n${status}`\n  }\n}}];"
+      },
+      "id": "format-accepted",
+      "name": "Format Accepted Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.chatResponse }}",
+        "options": {}
+      },
+      "id": "respond-accepted",
+      "name": "Respond Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        960,
+        120
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Chat Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Google Chat Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Google Chat Event": {
+      "main": [
+        [
+          {
+            "node": "Help Request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Help Request?": {
+      "main": [
+        [
+          {
+            "node": "Respond with Help",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Status Request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status Request?": {
+      "main": [
+        [
+          {
+            "node": "Get Request Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Request Status": {
+      "main": [
+        [
+          {
+            "node": "Format Status Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Status Response": {
+      "main": [
+        [
+          {
+            "node": "Respond with Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Create Onboarding Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Validation Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Validation Error": {
+      "main": [
+        [
+          {
+            "node": "Respond Validation Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Onboarding Request": {
+      "main": [
+        [
+          {
+            "node": "Format Accepted Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Accepted Response": {
+      "main": [
+        [
+          {
+            "node": "Respond Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "d8e72f7f-a188-4111-af22-818850a5cd38",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

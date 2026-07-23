@@ -1,0 +1,138 @@
+{
+  "name": "OnboardFlow - Approval Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "onboardflow/approval",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook",
+      "name": "Approval Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -520,
+        0
+      ],
+      "webhookId": "onboardflow-approval"
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $json.body ?? $json;\nconst params = Object.fromEntries(\n  (event.common?.parameters ?? []).map(item => [item.key, item.value])\n);\nconst decision = String(params.decision ?? \"APPROVED\").toUpperCase();\nreturn [{ json: {\n  requestId: params.requestId,\n  decision,\n  actor: event.user?.email ?? \"approver@example.com\",\n  reason: params.reason ?? null\n}}];"
+      },
+      "id": "parse",
+      "name": "Parse Approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_API_BASE_URL + '/api/requests/' + $json.requestId + '/approval' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ decision: $json.decision, actor: $json.actor, reason: $json.reason }) }}",
+        "options": {}
+      },
+      "id": "save",
+      "name": "Save Approval",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -40,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: {\n  chatResponse: {\n    text: `Approval decision recorded.\\nRequest ID: ${$json.requestId}\\nDecision: ${$json.approvalStatus}`\n  }\n}}];"
+      },
+      "id": "format",
+      "name": "Format Approval Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.chatResponse }}",
+        "options": {}
+      },
+      "id": "respond",
+      "name": "Respond to Approval",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        440,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Approval Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Approval": {
+      "main": [
+        [
+          {
+            "node": "Save Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Approval": {
+      "main": [
+        [
+          {
+            "node": "Format Approval Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Approval Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "7c0e0785-1122-4a32-a2af-a972b726ec8b",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

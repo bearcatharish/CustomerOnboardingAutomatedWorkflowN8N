@@ -1,0 +1,78 @@
+{
+  "name": "OnboardFlow - Create Initial User",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "trigger",
+      "name": "Called by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_API_BASE_URL + '/api/requests/' + $json.requestId + '/users?email=' + encodeURIComponent($json.administratorEmail) }}",
+        "options": {}
+      },
+      "id": "call-api",
+      "name": "Call Mock Service",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ...$json, helperResult: \"initial-user-created\" } }];"
+      },
+      "id": "format-result",
+      "name": "Return Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Called by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Call Mock Service",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Mock Service": {
+      "main": [
+        [
+          {
+            "node": "Return Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1ee4497-6144-48b9-896c-86dc829071f8",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

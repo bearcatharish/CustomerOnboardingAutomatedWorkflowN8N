@@ -1,0 +1,51 @@
+{
+  "cardsV2": [
+    {
+      "cardId": "onboardflow-result",
+      "card": {
+        "header": {
+          "title": "Onboarding request accepted",
+          "subtitle": "Example Organization"
+        },
+        "sections": [
+          {
+            "widgets": [
+              {
+                "decoratedText": {
+                  "topLabel": "Environment",
+                  "text": "Sandbox"
+                }
+              },
+              {
+                "decoratedText": {
+                  "topLabel": "Region",
+                  "text": "US Central"
+                }
+              },
+              {
+                "buttonList": {
+                  "buttons": [
+                    {
+                      "text": "View Status",
+                      "onClick": {
+                        "action": {
+                          "function": "viewStatus",
+                          "parameters": [
+                            {
+                              "key": "requestId",
+                              "value": "ONB-DEMO0001"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

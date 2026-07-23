@@ -1,0 +1,102 @@
+{
+  "name": "OnboardFlow - Configure Resources",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "trigger",
+      "name": "Called by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const resources = $json.resources ?? [];\nreturn resources.map(resourceName => ({\n  json: {\n    requestId: $json.requestId,\n    resourceName\n  }\n}));"
+      },
+      "id": "split-resources",
+      "name": "Split Resources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_API_BASE_URL + '/api/requests/' + $json.requestId + '/resources?name=' + encodeURIComponent($json.resourceName) }}",
+        "options": {}
+      },
+      "id": "configure-resource",
+      "name": "Configure Resource",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -20,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: {\n  configuredResources: $input.all().map(item => item.json.resourceName),\n  count: $input.all().length\n}}];"
+      },
+      "id": "summarize",
+      "name": "Summarize Resource Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Called by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Split Resources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Resources": {
+      "main": [
+        [
+          {
+            "node": "Configure Resource",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configure Resource": {
+      "main": [
+        [
+          {
+            "node": "Summarize Resource Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "9bd1c3da-cf5a-4291-b235-e57c8f952754",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

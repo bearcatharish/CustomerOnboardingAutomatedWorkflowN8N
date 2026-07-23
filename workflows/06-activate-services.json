@@ -1,0 +1,102 @@
+{
+  "name": "OnboardFlow - Activate Services",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "trigger",
+      "name": "Called by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const services = $json.services ?? [];\nreturn services.map(serviceName => ({\n  json: {\n    requestId: $json.requestId,\n    serviceName\n  }\n}));"
+      },
+      "id": "split-services",
+      "name": "Split Services",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_API_BASE_URL + '/api/requests/' + $json.requestId + '/services/' + encodeURIComponent($json.serviceName) }}",
+        "options": {}
+      },
+      "id": "activate-service",
+      "name": "Activate Service",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -20,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: {\n  activatedServices: $input.all().map(item => item.json.resourceName),\n  count: $input.all().length\n}}];"
+      },
+      "id": "summarize",
+      "name": "Summarize Service Activation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Called by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Split Services",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Services": {
+      "main": [
+        [
+          {
+            "node": "Activate Service",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Activate Service": {
+      "main": [
+        [
+          {
+            "node": "Summarize Service Activation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "964d0e76-45a2-489e-af3d-c149c3f41e05",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

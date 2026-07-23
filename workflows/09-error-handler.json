@@ -1,0 +1,151 @@
+{
+  "name": "OnboardFlow - Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "error-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -420,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const error = $json.execution?.error ?? $json.error ?? {};\nconst message = String(error.message ?? \"Unknown workflow error\");\nlet category = \"UNKNOWN\";\nlet retryable = false;\n\nif (/timeout|429|rate limit|temporarily unavailable/i.test(message)) {\n  category = \"TRANSIENT\";\n  retryable = true;\n} else if (/401|403|unauthorized|forbidden/i.test(message)) {\n  category = \"AUTHORIZATION\";\n} else if (/validation|invalid|required/i.test(message)) {\n  category = \"VALIDATION\";\n} else if (/already exists|duplicate|conflict/i.test(message)) {\n  category = \"CONFLICT\";\n} else if (/500|502|503|504/i.test(message)) {\n  category = \"DEPENDENCY_FAILURE\";\n  retryable = true;\n}\n\nconst attempt = Number($json.attempt ?? 1);\nconst maxAttempts = 3;\nconst retryDelaySeconds = Math.min(30 * Math.pow(2, attempt - 1), 300);\n\nreturn [{ json: {\n  category,\n  retryable,\n  shouldRetry: retryable && attempt < maxAttempts,\n  attempt,\n  nextAttempt: attempt + 1,\n  retryDelaySeconds,\n  message,\n  failedWorkflow: $json.workflow?.name ?? \"unknown\",\n  failedExecution: $json.execution?.id ?? \"unknown\",\n  failedAt: new Date().toISOString()\n}}];"
+      },
+      "id": "classify",
+      "name": "Classify Failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: {\n  ...$json,\n  notification: {\n    text: `\u26a0\ufe0f OnboardFlow execution failed\\nCategory: ${$json.category}\\nRetryable: ${$json.retryable}\\nMessage: ${$json.message}`\n  }\n}}];"
+      },
+      "id": "format",
+      "name": "Build Failure Notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "has-webhook",
+              "leftValue": "={{ Boolean($env.GOOGLE_CHAT_OUTBOUND_WEBHOOK_URL) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-webhook",
+      "name": "Outbound Webhook Configured?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GOOGLE_CHAT_OUTBOUND_WEBHOOK_URL }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json.notification) }}",
+        "options": {}
+      },
+      "id": "notify",
+      "name": "Notify Google Chat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        -80
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Classify Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Failure": {
+      "main": [
+        [
+          {
+            "node": "Build Failure Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Failure Notification": {
+      "main": [
+        [
+          {
+            "node": "Outbound Webhook Configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outbound Webhook Configured?": {
+      "main": [
+        [
+          {
+            "node": "Notify Google Chat",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "6d892d2e-b754-4a7b-b199-b63351fbe0d0",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

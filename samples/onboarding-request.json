@@ -1,0 +1,16 @@
+{
+  "organizationName": "Example Organization",
+  "organizationId": "example-organization",
+  "environment": "sandbox",
+  "region": "us-central",
+  "services": [
+    "Service A",
+    "Service B"
+  ],
+  "resources": [
+    "Starter Configuration"
+  ],
+  "administratorEmail": "admin@example.com",
+  "requestedBy": "operator@example.com",
+  "approvalRequired": false
+}
